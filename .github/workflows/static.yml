@@ -1,0 +1,62 @@
+# Workflow pour compiler et déployer une application Vite sur GitHub Pages
+name: Deploy Vite app to Pages
+
+on:
+  # Se déclenche lors d'un push sur la branche principale
+  push:
+    branches: ["main"]
+
+  # Permet de lancer le workflow manuellement depuis l'onglet Actions
+  workflow_dispatch:
+
+# Permissions nécessaires pour déployer sur GitHub Pages
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Évite les déploiements simultanés tout en laissant le déploiement en cours se terminer
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  # Étape de compilation (Build)
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22" # Version LTS recommandée (modifiable en "22" si besoin)
+          cache: "npm" # Active le cache pour accélérer les prochains builds
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build application
+        run: npm run build
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          # Vite génère les fichiers compilés dans le dossier 'dist'
+          path: "./dist"
+
+  # Étape de déploiement
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build # Attend que le build soit terminé avant de déployer
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
