@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Bell, Briefcase, ChevronRight, Shield } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import {
-  ActionButton,
   BalanceSummaryCard,
   CardsSkeletonGrid,
   EmptyStateCard,
@@ -194,29 +193,7 @@ export const MemberDashboardPage: React.FC<MemberDashboardPageProps> = ({
           </h1>
         </div>
 
-        <div className="flex items-center gap-2">
-          {isGroupAdmin && (
-            <ActionButton
-              variant="white"
-              size="md"
-              onClick={() => navigate('/group-admin')}
-              className="hidden sm:inline-flex"
-            >
-              <Briefcase className="w-3.5 h-3.5" />
-              <span>Gestion de mes groupes ({managedGroups.length})</span>
-            </ActionButton>
-          )}
-          {isSuperAdmin && (
-            <ActionButton
-              variant="primary"
-              size="md"
-              onClick={() => navigate('/admin')}
-              className="hidden sm:inline-flex"
-            >
-              <Shield className="w-3.5 h-3.5" />
-              <span>Administration</span>
-            </ActionButton>
-          )}
+        <div className="flex items-center gap-2 shrink-0">
           <IconButton
             tone="white"
             onClick={() => navigate('/member/notifications')}
@@ -296,7 +273,7 @@ export const MemberDashboardPage: React.FC<MemberDashboardPageProps> = ({
             <button
               type="button"
               onClick={() => navigate('/group-admin')}
-              className="sm:hidden w-full bg-white dark:bg-[#1c1c1f] rounded-[22px] px-4 py-3.5 flex items-center justify-between text-left active:scale-[0.99] transition-transform"
+              className="md:hidden w-full bg-white dark:bg-[#1c1c1f] rounded-[22px] px-4 py-3.5 flex items-center justify-between text-left active:scale-[0.99] transition-transform"
             >
               <div className="flex items-center gap-3">
                 <span className="w-10 h-10 rounded-2xl bg-[#c9f158] flex items-center justify-center text-[#202020]">
@@ -319,7 +296,7 @@ export const MemberDashboardPage: React.FC<MemberDashboardPageProps> = ({
             <button
               type="button"
               onClick={() => navigate('/admin')}
-              className="sm:hidden w-full bg-[#202020] dark:bg-[#c9f158] text-white dark:text-[#141416] rounded-[22px] px-4 py-3.5 flex items-center justify-between text-left active:scale-[0.99] transition-transform"
+              className="md:hidden w-full bg-[#202020] dark:bg-[#c9f158] text-white dark:text-[#141416] rounded-[22px] px-4 py-3.5 flex items-center justify-between text-left active:scale-[0.99] transition-transform"
             >
               <div className="flex items-center gap-3">
                 <span className="w-10 h-10 rounded-2xl bg-[#c9f158] dark:bg-[#141416] flex items-center justify-center text-[#202020] dark:text-[#c9f158]">
