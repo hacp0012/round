@@ -31,7 +31,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22" # Version LTS recommandée (modifiable en "22" si besoin)
+          node-version: "24" # Version LTS recommandée (modifiable en "22" si besoin)
           cache: "npm" # Active le cache pour accélérer les prochains builds
 
       - name: Install dependencies
