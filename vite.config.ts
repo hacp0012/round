@@ -7,7 +7,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
-    base: process.env.BASE_URL || './',
+    base: '/round/',
     plugins: [
       react(),
       tailwindcss(),
