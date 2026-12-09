@@ -1,0 +1,6 @@
+{
+  "name": "Round",
+  "description": "Plateforme de cotisation participative et cagnottes collectives avec gestion des groupes, consentement d'adhésion, modération et paiements Mobile Money.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,5 @@
+
+comptes initiaux créés dans Zenbase Auth (auth_users) + profiles (mot de passe initial : round2026) :
+      • Nadia Mbuyi (admin) : nadia.mbuyi@round.app · +243 84 720 1190
+      • Patrick Kalala (manager) : patrick.kalala@round.app · +243 99 310 4420
+      • Grace Mukendi (member) : grace.mukendi@round.app · +243 81 452 1908

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Round — Cotisation participative & cagnottes</title>
+    <meta name="description" content="Plateforme de cotisation participative et cagnottes collectives avec gestion des groupes, consentement d'adhésion, modération et paiements Mobile Money." />
+    <meta name="theme-color" content="#f2f3f5" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Round" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <meta property="og:site_name" content="Round" />
+    <meta property="og:title" content="Round — Cotisation participative & cagnottes" />
+    <meta property="og:description" content="Plateforme de cotisation participative et cagnottes collectives avec gestion des groupes, consentement d'adhésion, modération et paiements Mobile Money." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Round — Cotisation participative & cagnottes" />
+    <meta name="twitter:description" content="Plateforme de cotisation participative et cagnottes collectives avec paiements Mobile Money en RDC." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('round_theme_mode_v1');
+          var isDark = saved === 'dark';
+          var bg = isDark ? '#111113' : '#f2f3f5';
+          var root = document.documentElement;
+          root.classList.toggle('dark', isDark);
+          root.dataset.theme = isDark ? 'dark' : 'light';
+          root.style.colorScheme = isDark ? 'dark' : 'light';
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', bg);
+          var appleMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+          if (appleMeta) appleMeta.setAttribute('content', isDark ? 'black-translucent' : 'default');
+        } catch (e) {}
+      })();
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Round",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "All",
+        "inLanguage": "fr",
+        "description": "Plateforme de cotisation participative et cagnottes collectives avec gestion des groupes, modération et paiements Mobile Money.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+  </head>
+  <body class="bg-[#f2f3f5] text-[#202020] dark:bg-[#111113] dark:text-[#f5f5f7] antialiased selection:bg-[#c9f158] selection:text-[#202020]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

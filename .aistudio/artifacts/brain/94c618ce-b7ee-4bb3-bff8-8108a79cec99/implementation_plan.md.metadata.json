@@ -1,0 +1,6 @@
+{
+  "summary":  "Plan d'implémentation complet pour Round : routage React Router, PWA installable (vite-plugin-pwa), SEO dynamique par page, EmptyLayout & page 404, composants Dropdown & saisie téléphonique (+243), transitions de pages fluides, scroll mobile sous la barre inférieure, pages d'authentification (Connexion, Inscription, Mot de passe oublié) avec raccourcis démo, anonymat total des contributions publiques, pages Contact & À propos, et sous-pages Paramètres Contact & À propos dans l'Administration.",
+  "updatedAt":  "2026-12-09T01:09:19.253152764Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}
