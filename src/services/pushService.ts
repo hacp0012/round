@@ -15,9 +15,37 @@ function isBrowserOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(new Error(`Timeout (${ms}ms) : ${label}`));
+    }, ms);
+    promise.then(
+      (val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+function resolveServiceWorkerPath(): string {
+  if (typeof window === 'undefined') return '/zenbase-sw.js';
+  try {
+    const url = new URL('./zenbase-sw.js', document.baseURI || window.location.href);
+    return url.pathname;
+  } catch {
+    return '/zenbase-sw.js';
+  }
+}
+
 export function isPushSupportedInBrowser(): boolean {
   if (typeof window === 'undefined') return false;
-  return 'Notification' in window && 'serviceWorker' in navigator;
+  return 'Notification' in window;
 }
 
 export function getBrowserPushPermission(): BrowserPushPermission {
@@ -107,13 +135,13 @@ export function computeDesiredTopics(
 
 /**
  * Demande la permission navigateur (si nécessaire), enregistre l'appareil
- * auprès de Zenbase Push (Web Push VAPID + Store & Forward) et synchronise les topics.
- * Fonctionne aussi bien pour un visiteur non connecté (public_cagnottes) que pour un membre connecté.
+ * auprès de Zenbase Push (Web Push VAPID avec repli automatique WS/SSE Store & Forward)
+ * et synchronise les topics. Ne bloque jamais indéfiniment (timeout + try/catch).
  */
 export async function enablePushNotifications(params: {
   activeGroupIds: string[];
   userId: string | null;
-}): Promise<ServiceResult<{ token: string; topics: string[] }>> {
+}): Promise<ServiceResult<{ token: string; topics: string[]; transport: string }>> {
   if (!isPushSupportedInBrowser()) {
     return {
       ok: false,
@@ -127,85 +155,139 @@ export async function enablePushNotifications(params: {
     };
   }
 
-  let permission = Notification.permission;
-  if (permission === 'default') {
-    permission = await Notification.requestPermission();
-  }
-  if (permission !== 'granted') {
+  try {
+    let permission = Notification.permission;
+    if (permission === 'default') {
+      permission = await Notification.requestPermission();
+    }
+    if (permission !== 'granted') {
+      return {
+        ok: false,
+        error:
+          'Permission refusée. Autorisez les notifications pour Round dans les réglages de votre navigateur.',
+      };
+    }
+
+    const existingToken = getStoredPushToken();
+    const prevBoundUser =
+      typeof window !== 'undefined'
+        ? window.localStorage.getItem(STORAGE_BOUND_USER_KEY)
+        : null;
+
+    // Si un appareil était lié à un autre utilisateur et qu'on passe visiteur anonyme, on crée un token neuf
+    const reuseToken =
+      existingToken && (!prevBoundUser || prevBoundUser === params.userId)
+        ? existingToken
+        : undefined;
+
+    if (existingToken && !reuseToken) {
+      await zb.push.unregister(existingToken).catch(() => undefined);
+    }
+
+    const swPath = resolveServiceWorkerPath();
+    const deviceName = buildDeviceName();
+
+    // 1. Tenter Web Push VAPID (RFC 8030) avec timeout de sécurité de 8 secondes
+    let reg: Awaited<ReturnType<typeof zb.push.getToken>> | null = null;
+    try {
+      reg = await withTimeout(
+        zb.push.getToken({
+          transport: 'auto',
+          serviceWorkerPath: swPath,
+          deviceName,
+          existingToken: reuseToken,
+        }),
+        8000,
+        'Web Push registration'
+      );
+    } catch {
+      reg = null;
+    }
+
+    // 2. Repli automatique souverain WebSocket/SSE + Store & Forward
+    // (ex. navigateur Brave sans Google Push, Service Worker bloqué ou sous-chemin)
+    if (!reg || reg.error || !reg.data?.token) {
+      try {
+        reg = await withTimeout(
+          zb.push.getToken({
+            transport: 'ws',
+            deviceName,
+            existingToken: reuseToken,
+          }),
+          8000,
+          'Zenbase WS Push registration'
+        );
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Délai dépassé lors de l’activation des notifications Push.',
+        };
+      }
+    }
+
+    if (!reg || reg.error || !reg.data?.token) {
+      return {
+        ok: false,
+        error:
+          reg?.error ||
+          'Impossible d’enregistrer cet appareil pour les notifications Push.',
+      };
+    }
+
+    const token = reg.data.token;
+    const platform = String(reg.data.platform || 'web');
+    zb.push.setCurrentToken(token);
+
+    const desiredTopics = computeDesiredTopics(
+      params.activeGroupIds,
+      Boolean(params.userId)
+    );
+    const currentServerTopics = Array.isArray(reg.data.topics)
+      ? reg.data.topics
+      : getStoredTopics();
+
+    const toSubscribe = desiredTopics.filter(
+      (t) => !currentServerTopics.includes(t)
+    );
+    const toUnsubscribe = currentServerTopics.filter(
+      (t) => !desiredTopics.includes(t)
+    );
+
+    if (toSubscribe.length > 0) {
+      await withTimeout(
+        zb.push.subscribeToTopic(toSubscribe, token),
+        6000,
+        'subscribeToTopic'
+      ).catch(() => undefined);
+    }
+    if (toUnsubscribe.length > 0) {
+      await withTimeout(
+        zb.push.unsubscribeFromTopic(toUnsubscribe, token),
+        6000,
+        'unsubscribeFromTopic'
+      ).catch(() => undefined);
+    }
+
+    savePushState({
+      enabled: true,
+      token,
+      topics: desiredTopics,
+      boundUserId: params.userId,
+    });
+
+    return { ok: true, data: { token, topics: desiredTopics, transport: platform } };
+  } catch (err) {
     return {
       ok: false,
       error:
-        'Permission refusée. Autorisez les notifications pour Round dans les réglages de votre navigateur.',
+        err instanceof Error
+          ? err.message
+          : 'Une erreur est survenue lors de l’activation des notifications.',
     };
   }
-
-  const existingToken = getStoredPushToken();
-  const prevBoundUser =
-    typeof window !== 'undefined'
-      ? window.localStorage.getItem(STORAGE_BOUND_USER_KEY)
-      : null;
-
-  // Si un appareil était lié à un autre utilisateur et qu'on passe visiteur anonyme, on crée un token neuf
-  const reuseToken =
-    existingToken && (!prevBoundUser || prevBoundUser === params.userId)
-      ? existingToken
-      : undefined;
-
-  if (existingToken && !reuseToken) {
-    await zb.push.unregister(existingToken).catch(() => undefined);
-  }
-
-  const reg = await zb.push.getToken({
-    transport: 'auto',
-    serviceWorkerPath: '/zenbase-sw.js',
-    deviceName: buildDeviceName(),
-    existingToken: reuseToken,
-  });
-
-  if (reg.error || !reg.data?.token) {
-    return {
-      ok: false,
-      error:
-        reg.error ||
-        'Impossible d’enregistrer cet appareil pour les notifications Push.',
-    };
-  }
-
-  const token = reg.data.token;
-  zb.push.setCurrentToken(token);
-
-  const desiredTopics = computeDesiredTopics(
-    params.activeGroupIds,
-    Boolean(params.userId)
-  );
-  const currentServerTopics = Array.isArray(reg.data.topics)
-    ? reg.data.topics
-    : getStoredTopics();
-
-  const toSubscribe = desiredTopics.filter(
-    (t) => !currentServerTopics.includes(t)
-  );
-  const toUnsubscribe = currentServerTopics.filter(
-    (t) => !desiredTopics.includes(t)
-  );
-
-  if (toSubscribe.length > 0) {
-    await zb.push.subscribeToTopic(toSubscribe, token).catch(() => undefined);
-  }
-  if (toUnsubscribe.length > 0) {
-    await zb.push
-      .unsubscribeFromTopic(toUnsubscribe, token)
-      .catch(() => undefined);
-  }
-
-  savePushState({
-    enabled: true,
-    token,
-    topics: desiredTopics,
-    boundUserId: params.userId,
-  });
-
-  return { ok: true, data: { token, topics: desiredTopics } };
 }
 
 /**
@@ -229,17 +311,24 @@ export async function syncPushSubscription(params: {
  * Désactive les notifications Push sur cet appareil et supprime le token côté serveur.
  */
 export async function disablePushNotifications(): Promise<ServiceResult> {
-  const token = getStoredPushToken() ?? zb.push.getCurrentToken();
-  if (token && !isBrowserOffline()) {
-    await zb.push.unregister(token).catch(() => undefined);
+  try {
+    const token = getStoredPushToken() ?? zb.push.getCurrentToken();
+    if (token && !isBrowserOffline()) {
+      await withTimeout(
+        zb.push.unregister(token),
+        5000,
+        'unregister push'
+      ).catch(() => undefined);
+    }
+  } finally {
+    zb.push.setCurrentToken(null);
+    savePushState({
+      enabled: false,
+      token: null,
+      topics: [],
+      boundUserId: null,
+    });
   }
-  zb.push.setCurrentToken(null);
-  savePushState({
-    enabled: false,
-    token: null,
-    topics: [],
-    boundUserId: null,
-  });
   return { ok: true };
 }
 
@@ -255,11 +344,33 @@ export async function startPushMessageListener(
   }
   zb.push.setCurrentToken(token);
   try {
-    return await zb.push.onMessage(onPush, {
-      token,
-      autoAck: true,
-      replayPending: true,
-    });
+    return await zb.push.onMessage(
+      (message) => {
+        onPush(message);
+        // Afficher une notification système si livré via WS/SSE (sans doublon Service Worker)
+        if (
+          typeof window !== 'undefined' &&
+          'Notification' in window &&
+          Notification.permission === 'granted' &&
+          message.notification?.title
+        ) {
+          try {
+            new Notification(message.notification.title, {
+              body: message.notification.body || '',
+              icon: message.notification.icon || './pwa-192x192.png',
+              tag: message.id || undefined,
+            });
+          } catch {
+            // Certains navigateurs mobiles imposent ServiceWorkerRegistration.showNotification
+          }
+        }
+      },
+      {
+        token,
+        autoAck: true,
+        replayPending: true,
+      }
+    );
   } catch {
     return () => undefined;
   }

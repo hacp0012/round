@@ -480,6 +480,7 @@ export const MobileMoneySheet: React.FC<MobileMoneySheetProps> = ({
                 <Dropdown<MobileOperator>
                   fullWidth
                   ariaLabel="Réseau Mobile Money"
+                  tone={detectedFromPhone ? 'dark' : 'canvas'}
                   value={effectiveOperator}
                   options={operatorOptions}
                   disabled={Boolean(detectedFromPhone)}
@@ -495,7 +496,7 @@ export const MobileMoneySheet: React.FC<MobileMoneySheetProps> = ({
                   }
                   triggerClassName={
                     detectedFromPhone
-                      ? '!opacity-100 !cursor-default bg-[#202020] text-white hover:bg-[#202020] dark:bg-[#2c2c32] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c32] dark:ring-1 dark:ring-[#c9f158]/50 py-2.5'
+                      ? '!opacity-100 !cursor-default py-2.5'
                       : 'py-2.5'
                   }
                   renderValue={(selected) => (

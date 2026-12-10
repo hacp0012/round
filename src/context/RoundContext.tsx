@@ -747,33 +747,48 @@ export const RoundProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const enablePush = useCallback(async (): Promise<ActionResult> => {
     setPushBusy(true);
-    const res = await enablePushNotifications({
-      activeGroupIds,
-      userId: currentUser?.id ?? null,
-    });
-    setPushBusy(false);
-    setPushPermission(getBrowserPushPermission());
+    try {
+      const res = await enablePushNotifications({
+        activeGroupIds,
+        userId: currentUser?.id ?? null,
+      });
+      setPushPermission(getBrowserPushPermission());
 
-    if (!res.ok || !res.data) {
+      if (!res.ok || !res.data) {
+        return {
+          ok: false,
+          error: res.error ?? 'Impossible d’activer les notifications Push.',
+        };
+      }
+
+      setPushToken(res.data.token);
+      setPushEnabled(true);
+      return { ok: true };
+    } catch (err) {
+      setPushPermission(getBrowserPushPermission());
       return {
         ok: false,
-        error: res.error ?? 'Impossible d’activer les notifications Push.',
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Erreur inattendue lors de l’activation des notifications Push.',
       };
+    } finally {
+      setPushBusy(false);
     }
-
-    setPushToken(res.data.token);
-    setPushEnabled(true);
-    return { ok: true };
   }, [activeGroupIds, currentUser?.id]);
 
   const disablePush = useCallback(async (): Promise<ActionResult> => {
     setPushBusy(true);
-    await disablePushNotifications();
-    setPushBusy(false);
-    setPushToken(null);
-    setPushEnabled(false);
-    setPushPermission(getBrowserPushPermission());
-    return { ok: true };
+    try {
+      await disablePushNotifications();
+      setPushToken(null);
+      setPushEnabled(false);
+      setPushPermission(getBrowserPushPermission());
+      return { ok: true };
+    } finally {
+      setPushBusy(false);
+    }
   }, []);
 
   const logout = useCallback(async () => {

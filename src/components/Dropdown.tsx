@@ -23,7 +23,7 @@ interface DropdownProps<T extends string = string> {
   searchPlaceholder?: string;
   align?: 'left' | 'right';
   size?: 'sm' | 'md';
-  tone?: 'canvas' | 'white' | 'transparent';
+  tone?: 'canvas' | 'white' | 'transparent' | 'dark';
   fullWidth?: boolean;
   triggerClassName?: string;
   menuClassName?: string;
@@ -133,9 +133,11 @@ export function Dropdown<T extends string = string>({
   const toneClasses =
     tone === 'white'
       ? 'bg-white text-[#202020] hover:bg-[#f7f8fa] dark:bg-[#1c1c1f] dark:text-[#f5f5f7] dark:hover:bg-[#27272b]'
-      : tone === 'transparent'
-        ? 'bg-transparent text-[#202020] hover:bg-[#202020]/5 dark:text-[#f5f5f7] dark:hover:bg-white/10'
-        : 'bg-[#f2f3f5] text-[#202020] hover:bg-[#e7e9ed] dark:bg-[#252529] dark:text-[#f5f5f7] dark:hover:bg-[#2f2f35]';
+      : tone === 'dark'
+        ? 'bg-[#202020] text-white hover:bg-[#202020] dark:bg-[#2c2c32] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c32] dark:ring-1 dark:ring-[#c9f158]/50'
+        : tone === 'transparent'
+          ? 'bg-transparent text-[#202020] hover:bg-[#202020]/5 dark:text-[#f5f5f7] dark:hover:bg-white/10'
+          : 'bg-[#f2f3f5] text-[#202020] hover:bg-[#e7e9ed] dark:bg-[#252529] dark:text-[#f5f5f7] dark:hover:bg-[#2f2f35]';
 
   const sizeClasses =
     size === 'sm'
