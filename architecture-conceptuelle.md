@@ -342,7 +342,7 @@ stateDiagram-v2
 
     draft --> active : Publication fiche PRIVEE\n(visible uniquement par membres actifs du groupe)
 
-    draft --> pending_approval : Soumission fiche PUBLIQUE\n(group_id obligatoire, is_mandatory=false)
+    draft --> pending_approval : Soumission fiche PUBLIQUE\n(group_id obligatoire, amount_type=flexible, is_mandatory=false)
     pending_approval --> active : Approbation Super Admin (notification envoyee)
     pending_approval --> rejected : Rejet Super Admin\n(rejection_reason obligatoire + notification)
     rejected --> pending_approval : Revision et resoumission par le group_admin
@@ -381,7 +381,7 @@ stateDiagram-v2
 
 L'ensemble des intégrations **MaishaPay Live (`gatewayMode: 1`)** est isolé dans la **Zenbase JS Web Function `maishapay-payments`**. Les clés API (`MAISHAPAY_PUBLIC_KEY`, `MAISHAPAY_SECRET_KEY`, `MAISHAPAY_GATEWAY_MODE`, `MAISHAPAY_BEARER_TOKEN`, `MAISHAPAY_WEBHOOK_SECRET`, `MAISHAPAY_CARD_ENABLED`) sont lues exclusivement via `context.env` (variables d'environnement Zenbase) et **jamais exposées au client**.
 
-- **Phase 1 (Active)** : Encaissement Mobile Money C2B (`M-Pesa`, `Airtel Money`, `Orange Money`) avec polling automatique et vérification serveur idempotente (`verify_payment` / `webhook_callback`) + Décaissement B2C Live (`execute_b2c_payout`, réservé au `super_admin` après passage en `processing`).
+- **Phase 1 (Active)** : Encaissement Mobile Money C2B (`M-Pesa`, `Airtel Money`, `Orange Money`) avec **frais passerelle & plateforme (2,5 %) ajoutés en sus à la charge du payeur** (`total_debite_USSD = cotisation + frais`, garantissant que **100 % du montant saisi ou demandé** crédite la fiche), polling automatique et vérification serveur idempotente (`verify_payment` / `webhook_callback`) + Décaissement B2C Live (`execute_b2c_payout`, réservé au `super_admin` après passage en `processing`).
 - **Phase 2 (Préparée & prête à activer)** : Paiement par carte bancaire **Visa / Mastercard (3D Secure)** pour la diaspora (`init_card_payment` + route `/payment/callback`), activable sans redéploiement en positionnant `MAISHAPAY_CARD_ENABLED=true` dans Zenbase.
 
 ```mermaid

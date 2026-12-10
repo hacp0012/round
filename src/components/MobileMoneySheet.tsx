@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
-  ChevronRight,
   CreditCard,
   ExternalLink,
   Globe,
@@ -28,6 +27,7 @@ import {
 } from '../utils/format';
 import { ActionButton } from './ActionButton';
 import { BottomSheetModal } from './BottomSheetModal';
+import { Dropdown, DropdownOption } from './Dropdown';
 import { PhoneInput } from './PhoneInput';
 import { StatusBadge } from './StatusBadge';
 import { ToggleSwitch } from './ToggleSwitch';
@@ -101,7 +101,11 @@ export const MobileMoneySheet: React.FC<MobileMoneySheetProps> = ({
     const detected = detectOperator(defaultPhone);
     if (detected) setSelectedOp(detected);
 
-    if (sheet.amountType === 'fixed' && sheet.fixedAmount) {
+    if (
+      sheet.visibility === 'private' &&
+      sheet.amountType === 'fixed' &&
+      sheet.fixedAmount
+    ) {
       setAmountStr(String(sheet.fixedAmount));
     } else {
       setAmountStr(sheet.currency === 'USD' ? '25' : '50000');
@@ -156,9 +160,33 @@ export const MobileMoneySheet: React.FC<MobileMoneySheetProps> = ({
 
   const detectedFromPhone = detectOperator(phone);
   const effectiveOperator = detectedFromPhone ?? selectedOp;
+  const effectiveOperatorMeta = getOperatorMeta(effectiveOperator);
+
+  const operatorOptions: DropdownOption<MobileOperator>[] = OPERATORS.map(
+    (op) => {
+      const meta = getOperatorMeta(op);
+      return {
+        value: op,
+        label: meta.label,
+        description: meta.prefixes,
+        prefix: (
+          <span
+            className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${meta.accentBg} ${meta.accentText}`}
+          >
+            {meta.shortLabel.slice(0, 1)}
+          </span>
+        ),
+      };
+    }
+  );
+
+  const isFixedAmount =
+    activeSheet.visibility === 'private' &&
+    activeSheet.amountType === 'fixed' &&
+    Boolean(activeSheet.fixedAmount);
 
   const numericAmount =
-    activeSheet.amountType === 'fixed' && activeSheet.fixedAmount
+    isFixedAmount && activeSheet.fixedAmount
       ? activeSheet.fixedAmount
       : Number(amountStr.replace(',', '.'));
   const validAmount =
@@ -169,10 +197,12 @@ export const MobileMoneySheet: React.FC<MobileMoneySheetProps> = ({
       ? gatewayConfig.cardFeePercent
       : gatewayConfig.mobileFeePercent;
   const feePreview = computeFee(validAmount, activeSheet.currency, feePercent);
-  const netToSheet =
+  // Les frais passerelle & plateforme sont ajoutés en sus à la charge du payeur :
+  // 100 % du montant saisi / demandé crédite la cagnotte, et totalCharged est débité via MaishaPay.
+  const totalCharged =
     activeSheet.currency === 'USD'
-      ? Math.round((validAmount - feePreview) * 100) / 100
-      : Math.max(0, validAmount - feePreview);
+      ? Math.round((validAmount + feePreview) * 100) / 100
+      : Math.round(validAmount + feePreview);
 
   const presets =
     activeSheet.currency === 'USD'
@@ -379,9 +409,9 @@ export const MobileMoneySheet: React.FC<MobileMoneySheetProps> = ({
 
           <div>
             <label className="block text-sm font-semibold text-[#202020] dark:text-[#f5f5f7] mb-1.5">
-              {activeSheet.amountType === 'fixed'
+              {isFixedAmount
                 ? 'Montant fixe requis'
-                : 'Montant de votre contribution'}
+                : 'Montant libre de votre contribution'}
             </label>
 
             <div className="rounded-[20px] bg-[#f2f3f5] dark:bg-[#252529] px-4 py-3 flex items-center justify-between gap-3">
@@ -389,7 +419,7 @@ export const MobileMoneySheet: React.FC<MobileMoneySheetProps> = ({
                 type="number"
                 step={activeSheet.currency === 'USD' ? '0.01' : '500'}
                 min="1"
-                readOnly={activeSheet.amountType === 'fixed'}
+                readOnly={isFixedAmount}
                 value={amountStr}
                 onChange={(e) => setAmountStr(e.target.value)}
                 className="w-full bg-transparent text-2xl font-bold tabular-nums text-[#202020] dark:text-[#f5f5f7] placeholder:text-[#202020]/35 dark:placeholder:text-[#f5f5f7]/35 focus:outline-none"
@@ -400,7 +430,7 @@ export const MobileMoneySheet: React.FC<MobileMoneySheetProps> = ({
               </span>
             </div>
 
-            {activeSheet.amountType === 'flexible' && (
+            {!isFixedAmount && (
               <div className="grid grid-cols-4 gap-2 mt-2">
                 {presets.map((val) => {
                   const active = Number(amountStr) === val;
@@ -446,54 +476,58 @@ export const MobileMoneySheet: React.FC<MobileMoneySheetProps> = ({
                 required
               />
 
-              <div className="space-y-1.5 mt-2.5">
-                {OPERATORS.map((op) => {
-                  const meta = getOperatorMeta(op);
-                  const isSelected = effectiveOperator === op;
-                  return (
-                    <button
-                      key={op}
-                      type="button"
-                      onClick={() => setSelectedOp(op)}
-                      className={`w-full flex items-center justify-between px-3.5 py-3 rounded-[16px] transition-colors text-left ${
-                        isSelected
-                          ? 'bg-[#202020] text-white dark:bg-[#2c2c32] dark:text-[#f5f5f7] dark:ring-1 dark:ring-[#c9f158]/50'
-                          : 'bg-[#f2f3f5] text-[#202020] hover:bg-[#e8eaee] dark:bg-[#252529] dark:text-[#f5f5f7] dark:hover:bg-[#313137]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
+              <div className="mt-2.5">
+                <Dropdown<MobileOperator>
+                  fullWidth
+                  ariaLabel="Réseau Mobile Money"
+                  value={effectiveOperator}
+                  options={operatorOptions}
+                  disabled={Boolean(detectedFromPhone)}
+                  onChange={(op) => {
+                    if (!detectedFromPhone) {
+                      setSelectedOp(op);
+                    }
+                  }}
+                  trailingIcon={
+                    detectedFromPhone ? (
+                      <Check className="w-4 h-4 text-[#c9f158] shrink-0" />
+                    ) : undefined
+                  }
+                  triggerClassName={
+                    detectedFromPhone
+                      ? '!opacity-100 !cursor-default bg-[#202020] text-white hover:bg-[#202020] dark:bg-[#2c2c32] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c32] dark:ring-1 dark:ring-[#c9f158]/50 py-2.5'
+                      : 'py-2.5'
+                  }
+                  renderValue={(selected) => (
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                          detectedFromPhone
+                            ? 'bg-[#c9f158] text-[#202020]'
+                            : `${effectiveOperatorMeta.accentBg} ${effectiveOperatorMeta.accentText}`
+                        }`}
+                      >
+                        {effectiveOperatorMeta.shortLabel.slice(0, 1)}
+                      </span>
+                      <span className="min-w-0 text-left">
+                        <span className="block text-sm font-semibold leading-tight truncate">
+                          {selected?.label ?? effectiveOperatorMeta.label}
+                        </span>
                         <span
-                          className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-                            isSelected
-                              ? 'bg-[#c9f158] text-[#202020]'
-                              : `${meta.accentBg} ${meta.accentText}`
+                          className={`block text-[11px] font-normal tabular-nums truncate ${
+                            detectedFromPhone
+                              ? 'text-white/60 dark:text-[#f5f5f7]/60'
+                              : 'text-[#202020]/50 dark:text-[#f5f5f7]/50'
                           }`}
                         >
-                          {meta.shortLabel.slice(0, 1)}
+                          {detectedFromPhone
+                            ? `${effectiveOperatorMeta.prefixes} · Détecté automatiquement`
+                            : `${effectiveOperatorMeta.prefixes} · Sélection manuelle`}
                         </span>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold truncate">
-                            {meta.label}
-                          </p>
-                          <p
-                            className={`text-[11px] tabular-nums ${
-                              isSelected
-                                ? 'text-white/60 dark:text-[#f5f5f7]/60'
-                                : 'text-[#202020]/50 dark:text-[#f5f5f7]/50'
-                            }`}
-                          >
-                            {meta.prefixes}
-                          </p>
-                        </div>
-                      </div>
-                      {isSelected ? (
-                        <Check className="w-4 h-4 text-[#c9f158] shrink-0" />
-                      ) : (
-                        <ChevronRight className="w-4 h-4 text-[#202020]/40 dark:text-[#f5f5f7]/40 shrink-0" />
-                      )}
-                    </button>
-                  );
-                })}
+                      </span>
+                    </span>
+                  )}
+                />
               </div>
             </div>
           ) : (
@@ -605,19 +639,27 @@ export const MobileMoneySheet: React.FC<MobileMoneySheetProps> = ({
             </div>
           )}
 
-          <div className="rounded-[18px] bg-[#f2f3f5] dark:bg-[#252529] px-3.5 py-3 text-xs space-y-1">
-            <div className="flex justify-between text-[#202020]/65 dark:text-[#f5f5f7]/65">
-              <span>
-                Frais passerelle & plateforme ({feePercent.toString().replace('.', ',')} %)
-              </span>
-              <span className="tabular-nums font-medium">
-                {formatMoney(feePreview, activeSheet.currency)}
+          <div className="rounded-[18px] bg-[#f2f3f5] dark:bg-[#252529] px-3.5 py-3 text-xs space-y-1.5">
+            <div className="flex justify-between text-[#202020]/70 dark:text-[#f5f5f7]/70">
+              <span>Montant versé à la cagnotte (100 %)</span>
+              <span className="tabular-nums font-semibold text-[#202020] dark:text-[#f5f5f7]">
+                {formatMoney(validAmount, activeSheet.currency)}
               </span>
             </div>
-            <div className="flex justify-between font-bold text-[#202020] dark:text-[#f5f5f7]">
-              <span>Crédit net sur la cagnotte</span>
+            <div className="flex justify-between text-[#202020]/65 dark:text-[#f5f5f7]/65">
+              <span>
+                Frais passerelle & plateforme ({feePercent.toString().replace('.', ',')} % en sus)
+              </span>
+              <span className="tabular-nums font-medium">
+                + {formatMoney(feePreview, activeSheet.currency)}
+              </span>
+            </div>
+            <div className="pt-1.5 border-t border-[#202020]/10 dark:border-white/10 flex justify-between font-bold text-[#202020] dark:text-[#f5f5f7]">
+              <span>
+                Total débité ({paymentMethod === 'card' ? 'Carte 3DS' : 'Push USSD'})
+              </span>
               <span className="tabular-nums">
-                {formatMoney(netToSheet, activeSheet.currency)}
+                {formatMoney(totalCharged, activeSheet.currency)}
               </span>
             </div>
           </div>
@@ -636,8 +678,8 @@ export const MobileMoneySheet: React.FC<MobileMoneySheetProps> = ({
             loading={submitting}
           >
             {paymentMethod === 'card'
-              ? `Continuer par carte · ${formatMoney(validAmount, activeSheet.currency)}`
-              : `Payer ${formatMoney(validAmount, activeSheet.currency)}`}
+              ? `Payer par carte · ${formatMoney(totalCharged, activeSheet.currency)}`
+              : `Payer ${formatMoney(totalCharged, activeSheet.currency)}`}
           </ActionButton>
         </form>
       ) : (
@@ -667,7 +709,17 @@ export const MobileMoneySheet: React.FC<MobileMoneySheetProps> = ({
               )}
             </div>
             <p className="text-2xl font-bold tabular-nums">
-              {formatMoney(pendingTx.amount, pendingTx.currency)}
+              {formatMoney(
+                pendingTx.currency === 'USD'
+                  ? Math.round((pendingTx.amount + pendingTx.feeAmount) * 100) /
+                      100
+                  : Math.round(pendingTx.amount + pendingTx.feeAmount),
+                pendingTx.currency
+              )}
+            </p>
+            <p className="text-[11px] opacity-75 mt-1 tabular-nums">
+              Cotisation {formatMoney(pendingTx.amount, pendingTx.currency)} +
+              frais {formatMoney(pendingTx.feeAmount, pendingTx.currency)}
             </p>
             <p className="text-xs font-semibold mt-1 opacity-75">
               Référence : {pendingTx.txRef}

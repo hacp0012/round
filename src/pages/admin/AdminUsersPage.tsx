@@ -49,6 +49,7 @@ export const AdminUsersPage: React.FC = () => {
     updateUserRole,
     toggleUserStatus,
     adminResetUserPassword,
+    adminUpdateUserEmail,
   } = useRound();
   const navigate = useNavigate();
 
@@ -74,6 +75,11 @@ export const AdminUsersPage: React.FC = () => {
   const [resetBusy, setResetBusy] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
   const [copiedPwd, setCopiedPwd] = useState(false);
+
+  const [emailTarget, setEmailTarget] = useState<User | null>(null);
+  const [emailInput, setEmailInput] = useState('');
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isSuperAdmin) {
@@ -141,6 +147,37 @@ export const AdminUsersPage: React.FC = () => {
     setNewPassword(generateTempPassword());
     setResetError(null);
     setCopiedPwd(false);
+  };
+
+  const openEmailModal = (u: User) => {
+    setEmailTarget(u);
+    setEmailInput(
+      u.email && !u.email.endsWith('@phone.round.app') ? u.email : ''
+    );
+    setEmailError(null);
+  };
+
+  const handleConfirmUpdateEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!emailTarget || emailBusy) return;
+    setEmailError(null);
+    const cleaned = emailInput.trim().toLowerCase();
+    if (!cleaned || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleaned)) {
+      setEmailError('Veuillez saisir une adresse e-mail valide.');
+      return;
+    }
+    setEmailBusy(true);
+    const res = await adminUpdateUserEmail(emailTarget.id, cleaned);
+    setEmailBusy(false);
+    if (!res.ok) {
+      setEmailError(res.error ?? 'Impossible de définir cette adresse e-mail.');
+      return;
+    }
+    showToast(
+      res.data?.message ??
+        `Adresse e-mail de ${emailTarget.name} mise à jour (${cleaned}).`
+    );
+    setEmailTarget(null);
   };
 
   const handleConfirmResetPassword = async (e: React.FormEvent) => {
@@ -286,6 +323,7 @@ export const AdminUsersPage: React.FC = () => {
                       : (res.error ?? 'Erreur.')
                   );
                 }}
+                onEditEmail={() => openEmailModal(u)}
                 onResetPassword={() => openResetModal(u)}
                 onToggleStatus={() => {
                   const suspending = u.status === 'active';
@@ -469,6 +507,80 @@ export const AdminUsersPage: React.FC = () => {
                 loading={resetBusy}
               >
                 {resetMode === 'direct' ? 'Réinitialiser' : 'Envoyer le code'}
+              </ActionButton>
+            </div>
+          </form>
+        )}
+      </BottomSheetModal>
+
+      <BottomSheetModal
+        open={Boolean(emailTarget)}
+        onClose={() => {
+          if (!emailBusy) setEmailTarget(null);
+        }}
+        title="Définir l’adresse e-mail"
+        subtitle={
+          emailTarget
+            ? `${emailTarget.name}${emailTarget.phone ? ` · ${emailTarget.phone}` : ''}`
+            : ''
+        }
+        maxWidthClass="sm:max-w-[440px]"
+      >
+        {emailTarget && (
+          <form
+            onSubmit={(e) => void handleConfirmUpdateEmail(e)}
+            className="space-y-4"
+          >
+            <p className="text-xs text-[#202020]/60 dark:text-[#f5f5f7]/60 leading-relaxed">
+              Définissez ou mettez à jour l’adresse e-mail de{' '}
+              <strong className="text-[#202020] dark:text-[#f5f5f7]">
+                {emailTarget.name}
+              </strong>
+              . Elle pourra être utilisée pour la connexion et la récupération
+              de mot de passe.
+            </p>
+
+            <div className="rounded-[18px] bg-[#f2f3f5] dark:bg-[#252529] px-4 py-2.5">
+              <label
+                htmlFor="admin-user-email-input"
+                className="text-[11px] text-[#202020]/50 dark:text-[#f5f5f7]/55 block"
+              >
+                Adresse e-mail
+              </label>
+              <input
+                id="admin-user-email-input"
+                type="email"
+                required
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                placeholder="utilisateur@exemple.com"
+                className="w-full bg-transparent text-sm font-semibold text-[#202020] dark:text-[#f5f5f7] focus:outline-none"
+              />
+            </div>
+
+            {emailError && (
+              <p className="text-xs font-medium text-[#dc2626] dark:text-red-400 bg-[#fef2f2] dark:bg-red-500/15 rounded-[14px] px-3 py-2">
+                {emailError}
+              </p>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <ActionButton
+                variant="secondary"
+                size="md"
+                disabled={emailBusy}
+                onClick={() => setEmailTarget(null)}
+              >
+                Annuler
+              </ActionButton>
+              <ActionButton
+                type="submit"
+                variant="primary"
+                size="md"
+                loading={emailBusy}
+              >
+                <Mail className="w-4 h-4 text-[#c9f158] dark:text-[#141416]" />
+                <span>Enregistrer</span>
               </ActionButton>
             </div>
           </form>

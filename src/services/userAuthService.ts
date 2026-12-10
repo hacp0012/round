@@ -374,7 +374,37 @@ export async function signInWithZenbase(input: {
     };
   }
 
-  const session = await zb.auth.signInWithPassword(authEmail, password);
+  let session = await zb.auth.signInWithPassword(authEmail, password);
+
+  // Fallback si l'utilisateur se connecte avec un e-mail défini/modifié par l'admin
+  // différent de son auth_email d'origine (ex. compte créé par téléphone).
+  if ((session.error || !session.user || !session.token) && input.method === 'email') {
+    const resolveRes = await zb.functions.invoke<ResolveIdentifierResponse>(
+      'auth-resolve-identifier',
+      {
+        action: 'resolve',
+        method: 'email',
+        identifier,
+      }
+    );
+    const resolvedAuthEmail = String(resolveRes.data?.auth_email ?? '').toLowerCase();
+    if (
+      resolveRes.data?.found &&
+      resolvedAuthEmail &&
+      resolvedAuthEmail !== authEmail
+    ) {
+      if (resolveRes.data.status === 'suspended') {
+        return {
+          ok: false,
+          error:
+            'Ce compte est temporairement suspendu. Contactez l’équipe support.',
+        };
+      }
+      authEmail = resolvedAuthEmail;
+      session = await zb.auth.signInWithPassword(authEmail, password);
+    }
+  }
+
   if (session.error || !session.user || !session.token) {
     return {
       ok: false,
@@ -573,6 +603,41 @@ export async function requestZenbasePasswordReset(input: {
       ok: false,
       error: 'Connexion Internet requise pour réinitialiser le mot de passe.',
     };
+  }
+
+  if (input.method === 'email') {
+    const resetRes = await zb.functions.invoke<{
+      found?: boolean;
+      sent?: boolean;
+      auth_email?: string;
+      masked_target?: string;
+      message?: string;
+    }>('auth-resolve-identifier', {
+      action: 'send_reset_email',
+      email: identifier.toLowerCase(),
+    });
+
+    if (resetRes.error) {
+      return {
+        ok: false,
+        error: resetRes.data?.message || translateAuthError(resetRes.error),
+      };
+    }
+    if (resetRes.data && resetRes.data.found === false) {
+      return {
+        ok: false,
+        error: 'Aucun compte Round n’est associé à cette adresse e-mail.',
+      };
+    }
+    if (resetRes.data?.sent && resetRes.data.auth_email) {
+      return {
+        ok: true,
+        data: {
+          authEmail: String(resetRes.data.auth_email).toLowerCase(),
+          maskedTarget: resetRes.data.masked_target || identifier,
+        },
+      };
+    }
   }
 
   const resolveRes = await zb.functions.invoke<ResolveIdentifierResponse>(
@@ -978,6 +1043,112 @@ export async function adminResetUserPasswordInZenbase(
     data: {
       message:
         res.data.message || 'Le mot de passe a été réinitialisé avec succès.',
+    },
+  };
+}
+
+export async function changeOwnPasswordInZenbase(
+  currentPassword: string,
+  newPassword: string
+): Promise<ServiceResult> {
+  if (isBrowserOffline()) {
+    return {
+      ok: false,
+      error: 'Connexion Internet requise pour modifier votre mot de passe.',
+    };
+  }
+  if (!zb.auth.isAuthenticated()) {
+    return {
+      ok: false,
+      error: 'Votre session a expiré. Veuillez vous reconnecter.',
+    };
+  }
+  const cur = currentPassword.trim();
+  const next = newPassword.trim();
+  if (!cur) {
+    return { ok: false, error: 'Veuillez saisir votre mot de passe actuel.' };
+  }
+  if (next.length < 6) {
+    return {
+      ok: false,
+      error: 'Le nouveau mot de passe doit contenir au moins 6 caractères.',
+    };
+  }
+  if (cur === next) {
+    return {
+      ok: false,
+      error: 'Le nouveau mot de passe doit être différent de l’ancien.',
+    };
+  }
+
+  const res = await zb.auth.updatePassword(cur, next);
+  if (res.error || !res.data?.updated) {
+    const raw = (res.error ?? '').toLowerCase();
+    if (
+      raw.includes('current') ||
+      raw.includes('incorrect') ||
+      raw.includes('invalid') ||
+      raw.includes('401') ||
+      raw.includes('422')
+    ) {
+      return {
+        ok: false,
+        error: 'Le mot de passe actuel saisi est incorrect.',
+      };
+    }
+    return {
+      ok: false,
+      error: translateAuthError(
+        res.error ?? 'Impossible de modifier votre mot de passe.'
+      ),
+    };
+  }
+
+  return { ok: true };
+}
+
+export async function adminUpdateUserEmailInZenbase(
+  targetUserId: string,
+  email: string
+): Promise<ServiceResult<{ user: User; message?: string }>> {
+  if (isBrowserOffline()) {
+    return {
+      ok: false,
+      error: 'Connexion Internet requise pour modifier l’adresse e-mail.',
+    };
+  }
+  if (!zb.auth.isAuthenticated()) {
+    return { ok: false, error: 'Authentification requise.' };
+  }
+  const cleanEmail = email.trim().toLowerCase();
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  if (!cleanEmail || !emailRegex.test(cleanEmail)) {
+    return { ok: false, error: 'Veuillez saisir une adresse e-mail valide.' };
+  }
+
+  const res = await zb.functions.invoke<AdminManageUserResponse>(
+    'admin-manage-user',
+    {
+      action: 'update_email',
+      target_user_id: targetUserId,
+      email: cleanEmail,
+    }
+  );
+
+  if (res.error || !res.data?.profile) {
+    return {
+      ok: false,
+      error:
+        res.data?.message ||
+        translateAuthError(res.error ?? 'Impossible de modifier cet e-mail.'),
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      user: mapAdminPayloadToUser(res.data.profile),
+      message: res.data.message,
     },
   };
 }

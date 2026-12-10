@@ -43,9 +43,22 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         <div className="space-y-4">
           <div className="rounded-[22px] bg-[#f2f3f5] dark:bg-[#252529] p-4 sm:p-5 text-center">
             <p className="text-xs text-[#202020]/55 dark:text-[#f5f5f7]/60">
-              Montant versé
+              Total débité (frais inclus)
             </p>
             <p className="text-2xl sm:text-3xl font-bold tabular-nums text-[#202020] dark:text-[#f5f5f7] mt-1">
+              {formatMoney(
+                current.receipt.currency === 'USD'
+                  ? Math.round(
+                      (current.receipt.amount + current.receipt.feeAmount) * 100
+                    ) / 100
+                  : Math.round(
+                      current.receipt.amount + current.receipt.feeAmount
+                    ),
+                current.receipt.currency
+              )}
+            </p>
+            <p className="text-[11px] text-[#202020]/55 dark:text-[#f5f5f7]/55 mt-1 tabular-nums">
+              Crédité à la cagnotte :{' '}
               {formatMoney(current.receipt.amount, current.receipt.currency)}
             </p>
             <div className="mt-2.5 flex justify-center">
@@ -96,9 +109,18 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             </div>
             <div className="flex justify-between gap-2">
               <span className="text-[#202020]/55 dark:text-[#f5f5f7]/55">
-                Frais passerelle
+                Montant cotisation (100 %)
               </span>
               <span className="font-semibold tabular-nums text-[#202020] dark:text-[#f5f5f7]">
+                {formatMoney(current.receipt.amount, current.receipt.currency)}
+              </span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-[#202020]/55 dark:text-[#f5f5f7]/55">
+                Frais passerelle (en sus)
+              </span>
+              <span className="font-semibold tabular-nums text-[#202020] dark:text-[#f5f5f7]">
+                +{' '}
                 {formatMoney(
                   current.receipt.feeAmount,
                   current.receipt.currency

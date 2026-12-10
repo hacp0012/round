@@ -127,9 +127,24 @@ export const PaymentCallbackPage: React.FC = () => {
                   : 'Paiement en attente'}
           </h1>
           {contribution && (
-            <p className="text-2xl font-bold tabular-nums text-[#202020] dark:text-[#c9f158] mt-2">
-              {formatMoney(contribution.amount, contribution.currency)}
-            </p>
+            <div className="mt-2">
+              <p className="text-2xl font-bold tabular-nums text-[#202020] dark:text-[#c9f158]">
+                {formatMoney(
+                  contribution.currency === 'USD'
+                    ? Math.round(
+                        (contribution.amount + contribution.feeAmount) * 100
+                      ) / 100
+                    : Math.round(contribution.amount + contribution.feeAmount),
+                  contribution.currency
+                )}
+              </p>
+              <p className="text-[11px] text-[#202020]/55 dark:text-[#f5f5f7]/55 mt-0.5 tabular-nums">
+                {formatMoney(contribution.amount, contribution.currency)}{' '}
+                crédités à la cagnotte +{' '}
+                {formatMoney(contribution.feeAmount, contribution.currency)} de
+                frais
+              </p>
+            </div>
           )}
           {txRef && (
             <p className="text-xs font-semibold text-[#202020]/50 dark:text-[#f5f5f7]/55 mt-1 tabular-nums">

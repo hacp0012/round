@@ -56,7 +56,9 @@ import {
 import {
   adminResetUserPasswordInZenbase,
   adminSetUserStatusInZenbase,
+  adminUpdateUserEmailInZenbase,
   adminUpdateUserRoleInZenbase,
+  changeOwnPasswordInZenbase,
   confirmZenbasePasswordReset,
   fetchAllProfiles,
   flushOfflineMutations,
@@ -68,6 +70,17 @@ import {
   updateOwnZenbaseProfile,
   uploadProfileAvatarToZenbase,
 } from '../services/userAuthService';
+import {
+  disablePushNotifications,
+  enablePushNotifications,
+  getBrowserPushPermission,
+  getStoredPushEnabled,
+  getStoredPushToken,
+  isPushSupportedInBrowser,
+  startPushMessageListener,
+  syncPushSubscription,
+  type BrowserPushPermission,
+} from '../services/pushService';
 import {
   AboutSettings,
   AmountType,
@@ -150,6 +163,12 @@ interface RoundContextValue {
   authReady: boolean;
   isDomainLoading: boolean;
   pendingSyncCount: number;
+  pushSupported: boolean;
+  pushPermission: BrowserPushPermission;
+  pushEnabled: boolean;
+  pushBusy: boolean;
+  enablePush: () => Promise<ActionResult>;
+  disablePush: () => Promise<ActionResult>;
   refreshUsers: () => Promise<void>;
   refreshDomainData: () => Promise<void>;
   logout: () => Promise<void>;
@@ -174,6 +193,10 @@ interface RoundContextValue {
     code: string;
     newPassword: string;
   }) => Promise<ActionResult>;
+  changePassword: (
+    currentPassword: string,
+    newPassword: string
+  ) => Promise<ActionResult>;
   updateProfile: (patch: {
     name: string;
     email: string;
@@ -313,6 +336,10 @@ interface RoundContextValue {
     userId: string,
     options: { mode: 'direct' | 'email'; newPassword?: string }
   ) => Promise<ActionResult<{ message: string }>>;
+  adminUpdateUserEmail: (
+    userId: string,
+    email: string
+  ) => Promise<ActionResult<{ user: User; message?: string }>>;
   updateContactSettings: (settings: ContactSettings) => ActionResult;
   updateAboutSettings: (settings: AboutSettings) => ActionResult;
   submitContactMessage: (input: {
@@ -426,6 +453,17 @@ export const RoundProvider: React.FC<{ children: React.ReactNode }> = ({
   const [authReady, setAuthReady] = useState(false);
   const [isDomainLoading, setIsDomainLoading] = useState(false);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [pushSupported] = useState(() => isPushSupportedInBrowser());
+  const [pushPermission, setPushPermission] = useState<BrowserPushPermission>(
+    () => getBrowserPushPermission()
+  );
+  const [pushEnabled, setPushEnabled] = useState<boolean>(
+    () => getStoredPushEnabled() && getBrowserPushPermission() === 'granted'
+  );
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushToken, setPushToken] = useState<string | null>(() =>
+    getStoredPushToken()
+  );
   const hydratedRef = useRef(false);
 
   const applyDomainSnapshot = useCallback(
@@ -652,6 +690,91 @@ export const RoundProvider: React.FC<{ children: React.ReactNode }> = ({
     });
     return unsubscribe;
   }, [currentUser?.id, refreshUsers, refreshDomainData]);
+
+  // Liste triée des groupes actifs de l'utilisateur courant pour l'abonnement aux topics Push
+  const activeGroupIds = useMemo(() => {
+    if (!currentUser) return [];
+    const ids = new Set<string>();
+    for (const m of state.groupMembers) {
+      if (m.userId === currentUser.id && m.status === 'active') {
+        ids.add(m.groupId);
+      }
+    }
+    return Array.from(ids).sort();
+  }, [currentUser, state.groupMembers]);
+
+  const activeGroupIdsKey = activeGroupIds.join(',');
+
+  // Synchronisation automatique des topics Push (public_cagnottes + group_<id>) et du user_id
+  // dès que l'utilisateur se connecte, se déconnecte ou rejoint/quitte un groupe.
+  useEffect(() => {
+    if (!authReady || !pushEnabled) return;
+    let cancelled = false;
+    void syncPushSubscription({
+      activeGroupIds,
+      userId: currentUser?.id ?? null,
+    }).then((token) => {
+      if (!cancelled && token) {
+        setPushToken(token);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, pushEnabled, currentUser?.id, activeGroupIdsKey]);
+
+  // Écoute live WebSocket/SSE + rejeu Store & Forward quand l'application est ouverte
+  useEffect(() => {
+    if (!authReady || !pushEnabled || !pushToken) return;
+    let cleanup: (() => void) | null = null;
+    let cancelled = false;
+
+    void startPushMessageListener(pushToken, () => {
+      void refreshDomainData();
+    }).then((unsub) => {
+      if (cancelled) {
+        unsub();
+      } else {
+        cleanup = unsub;
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      if (cleanup) cleanup();
+    };
+  }, [authReady, pushEnabled, pushToken, refreshDomainData]);
+
+  const enablePush = useCallback(async (): Promise<ActionResult> => {
+    setPushBusy(true);
+    const res = await enablePushNotifications({
+      activeGroupIds,
+      userId: currentUser?.id ?? null,
+    });
+    setPushBusy(false);
+    setPushPermission(getBrowserPushPermission());
+
+    if (!res.ok || !res.data) {
+      return {
+        ok: false,
+        error: res.error ?? 'Impossible d’activer les notifications Push.',
+      };
+    }
+
+    setPushToken(res.data.token);
+    setPushEnabled(true);
+    return { ok: true };
+  }, [activeGroupIds, currentUser?.id]);
+
+  const disablePush = useCallback(async (): Promise<ActionResult> => {
+    setPushBusy(true);
+    await disablePushNotifications();
+    setPushBusy(false);
+    setPushToken(null);
+    setPushEnabled(false);
+    setPushPermission(getBrowserPushPermission());
+    return { ok: true };
+  }, []);
 
   const logout = useCallback(async () => {
     await signOutFromZenbase();
@@ -1292,9 +1415,14 @@ export const RoundProvider: React.FC<{ children: React.ReactNode }> = ({
           error: 'Titre et description sont obligatoires.',
         };
       }
+      const effectiveAmountType: AmountType =
+        input.visibility === 'public' ? 'flexible' : input.amountType;
+      const effectiveFixedAmount =
+        effectiveAmountType === 'fixed' ? input.fixedAmount : null;
+
       if (
-        input.amountType === 'fixed' &&
-        (!input.fixedAmount || input.fixedAmount <= 0)
+        effectiveAmountType === 'fixed' &&
+        (!effectiveFixedAmount || effectiveFixedAmount <= 0)
       ) {
         return {
           ok: false,
@@ -1308,8 +1436,8 @@ export const RoundProvider: React.FC<{ children: React.ReactNode }> = ({
         visibility: input.visibility,
         groupId: input.groupId,
         currency: input.currency,
-        amountType: input.amountType,
-        fixedAmount: input.amountType === 'fixed' ? input.fixedAmount : null,
+        amountType: effectiveAmountType,
+        fixedAmount: effectiveFixedAmount,
         targetAmount:
           input.targetAmount && input.targetAmount > 0
             ? input.targetAmount
@@ -1521,7 +1649,9 @@ export const RoundProvider: React.FC<{ children: React.ReactNode }> = ({
       }
 
       const finalAmount =
-        sheet.amountType === 'fixed' && sheet.fixedAmount
+        sheet.visibility === 'private' &&
+        sheet.amountType === 'fixed' &&
+        sheet.fixedAmount
           ? sheet.fixedAmount
           : input.amount;
 
@@ -1600,7 +1730,9 @@ export const RoundProvider: React.FC<{ children: React.ReactNode }> = ({
       }
 
       const finalAmount =
-        sheet.amountType === 'fixed' && sheet.fixedAmount
+        sheet.visibility === 'private' &&
+        sheet.amountType === 'fixed' &&
+        sheet.fixedAmount
           ? sheet.fixedAmount
           : input.amount;
       if (!Number.isFinite(finalAmount) || finalAmount <= 0) {
@@ -2076,6 +2208,45 @@ export const RoundProvider: React.FC<{ children: React.ReactNode }> = ({
     [currentUser]
   );
 
+  const changePassword = useCallback(
+    async (
+      currentPassword: string,
+      newPassword: string
+    ): Promise<ActionResult> => {
+      if (!currentUser) return { ok: false, error: 'Connexion requise.' };
+      return changeOwnPasswordInZenbase(currentPassword, newPassword);
+    },
+    [currentUser]
+  );
+
+  const adminUpdateUserEmail = useCallback(
+    async (
+      userId: string,
+      email: string
+    ): Promise<ActionResult<{ user: User; message?: string }>> => {
+      if (!currentUser || currentUser.role !== 'super_admin') {
+        return {
+          ok: false,
+          error: 'Action réservée au Super Administrateur.',
+        };
+      }
+      const res = await adminUpdateUserEmailInZenbase(userId, email);
+      if (!res.ok || !res.data) {
+        return {
+          ok: false,
+          error: res.error ?? 'Impossible de mettre à jour cet e-mail.',
+        };
+      }
+      const updatedUser = res.data.user;
+      setState((prev) => ({
+        ...prev,
+        users: prev.users.map((u) => (u.id === userId ? updatedUser : u)),
+      }));
+      return { ok: true, data: res.data };
+    },
+    [currentUser]
+  );
+
   const updateContactSettings = useCallback(
     (settings: ContactSettings): ActionResult => {
       if (!currentUser || currentUser.role !== 'super_admin') {
@@ -2201,6 +2372,12 @@ export const RoundProvider: React.FC<{ children: React.ReactNode }> = ({
       authReady,
       isDomainLoading,
       pendingSyncCount,
+      pushSupported,
+      pushPermission,
+      pushEnabled,
+      pushBusy,
+      enablePush,
+      disablePush,
       refreshUsers,
       refreshDomainData,
       logout,
@@ -2208,6 +2385,7 @@ export const RoundProvider: React.FC<{ children: React.ReactNode }> = ({
       registerMember,
       requestPasswordReset,
       resetPassword,
+      changePassword,
       updateProfile,
       updateUserPreferences,
       uploadAvatar,
@@ -2242,6 +2420,7 @@ export const RoundProvider: React.FC<{ children: React.ReactNode }> = ({
       updateUserRole,
       toggleUserStatus,
       adminResetUserPassword,
+      adminUpdateUserEmail,
       updateContactSettings,
       updateAboutSettings,
       submitContactMessage,
@@ -2258,6 +2437,12 @@ export const RoundProvider: React.FC<{ children: React.ReactNode }> = ({
       authReady,
       isDomainLoading,
       pendingSyncCount,
+      pushSupported,
+      pushPermission,
+      pushEnabled,
+      pushBusy,
+      enablePush,
+      disablePush,
       refreshUsers,
       refreshDomainData,
       logout,
@@ -2265,6 +2450,7 @@ export const RoundProvider: React.FC<{ children: React.ReactNode }> = ({
       registerMember,
       requestPasswordReset,
       resetPassword,
+      changePassword,
       updateProfile,
       updateUserPreferences,
       uploadAvatar,
@@ -2299,6 +2485,7 @@ export const RoundProvider: React.FC<{ children: React.ReactNode }> = ({
       updateUserRole,
       toggleUserStatus,
       adminResetUserPassword,
+      adminUpdateUserEmail,
       updateContactSettings,
       updateAboutSettings,
       submitContactMessage,

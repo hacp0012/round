@@ -22,6 +22,11 @@ interface SettingsCardProps {
   isSuperAdmin: boolean;
   notifInvites: boolean;
   hideAmounts: boolean;
+  pushSupported?: boolean;
+  pushEnabled?: boolean;
+  pushBlocked?: boolean;
+  pushBusy?: boolean;
+  onTogglePush?: (next: boolean) => void;
   onToggleNotif: (next: boolean) => void;
   onToggleHide: (next: boolean) => void;
   onSwitchSpace: (space: AppSpace) => void;
@@ -34,6 +39,11 @@ export const SettingsCard: React.FC<SettingsCardProps> = ({
   isSuperAdmin,
   notifInvites,
   hideAmounts,
+  pushSupported = false,
+  pushEnabled = false,
+  pushBlocked = false,
+  pushBusy = false,
+  onTogglePush,
   onToggleNotif,
   onToggleHide,
   onSwitchSpace,
@@ -98,6 +108,27 @@ export const SettingsCard: React.FC<SettingsCardProps> = ({
           </button>
         </div>
       </div>
+
+      {pushSupported && onTogglePush && (
+        <div className="border-t border-[#f2f3f5] dark:border-white/[0.06]">
+          <ToggleSwitch
+            checked={pushEnabled}
+            onChange={(next) => {
+              if (!pushBusy) onTogglePush(next);
+            }}
+            label={
+              pushBusy
+                ? 'Notifications Push (synchronisation...)'
+                : 'Notifications Push sur cet appareil'
+            }
+            description={
+              pushBlocked
+                ? 'Bloquées par le navigateur — autorisez Round dans les paramètres du site'
+                : 'Nouvelles fiches de vos groupes, cagnottes publiques et invitations (même app fermée)'
+            }
+          />
+        </div>
+      )}
 
       <div className="border-t border-[#f2f3f5] dark:border-white/[0.06]">
         <ToggleSwitch

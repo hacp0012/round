@@ -1,6 +1,15 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { Compass, Info, LayoutDashboard, Mail } from 'lucide-react';
+import {
+  Bell,
+  BellOff,
+  BellRing,
+  Compass,
+  Info,
+  LayoutDashboard,
+  Loader2,
+  Mail,
+} from 'lucide-react';
 import { useLocation, useNavigate, useOutlet } from 'react-router';
 import {
   ActionButton,
@@ -9,6 +18,7 @@ import {
   OfflineIndicator,
   PageTransition,
   PWAInstallButton,
+  ToastBanner,
 } from '../components';
 import { useRound } from '../context/RoundContext';
 import { ContributionSheet } from '../types/round';
@@ -22,11 +32,47 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
   activePaymentSheet,
   onClosePaymentSheet,
 }) => {
-  const { currentUser, isSuperAdmin } = useRound();
+  const {
+    currentUser,
+    isSuperAdmin,
+    pushSupported,
+    pushPermission,
+    pushEnabled,
+    pushBusy,
+    enablePush,
+    disablePush,
+  } = useRound();
   const location = useLocation();
   const navigate = useNavigate();
   const outlet = useOutlet();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [pushFeedback, setPushFeedback] = useState<string | null>(null);
+
+  const showPushToast = (msg: string) => {
+    setPushFeedback(msg);
+    setTimeout(() => setPushFeedback(null), 4000);
+  };
+
+  const handleTogglePublicPush = async () => {
+    if (pushBusy) return;
+    if (pushEnabled) {
+      await disablePush();
+      showPushToast('Notifications Push désactivées sur cet appareil.');
+      return;
+    }
+    const res = await enablePush();
+    if (res.ok) {
+      showPushToast(
+        currentUser
+          ? 'Notifications Push activées (cagnottes publiques, fiches de vos groupes et invitations).'
+          : 'Notifications Push activées ! Vous serez averti dès qu’une nouvelle cagnotte publique est publiée.'
+      );
+    } else {
+      showPushToast(
+        res.error ?? 'Impossible d’activer les notifications Push.'
+      );
+    }
+  };
 
   const isPublic = location.pathname === '/public';
   const isAbout = location.pathname === '/about';
@@ -93,6 +139,39 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {pushSupported && (
+              <button
+                type="button"
+                disabled={pushBusy}
+                onClick={() => void handleTogglePublicPush()}
+                title={
+                  pushPermission === 'denied'
+                    ? 'Notifications bloquées dans les paramètres du navigateur'
+                    : pushEnabled
+                      ? 'Notifications Push activées (cliquer pour désactiver)'
+                      : 'Activer les notifications pour les nouvelles cagnottes publiques'
+                }
+                className={`h-9 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                  pushEnabled
+                    ? 'bg-[#c9f158] text-[#202020] hover:bg-[#bce845]'
+                    : 'bg-[#f2f3f5] text-[#202020]/75 hover:bg-[#e7e9ed] dark:bg-[#252529] dark:text-[#f5f5f7]/80 dark:hover:bg-[#313137]'
+                }`}
+              >
+                {pushBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : pushEnabled ? (
+                  <BellRing className="w-3.5 h-3.5" />
+                ) : pushPermission === 'denied' ? (
+                  <BellOff className="w-3.5 h-3.5" />
+                ) : (
+                  <Bell className="w-3.5 h-3.5" />
+                )}
+                <span className="hidden sm:inline">
+                  {pushEnabled ? 'Alertes actives' : 'Alertes'}
+                </span>
+              </button>
+            )}
+
             <PWAInstallButton compact />
 
             {currentUser ? (
@@ -139,6 +218,10 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
         className="relative z-0 flex-1 min-w-0 min-h-0 h-full overflow-x-hidden overflow-y-auto overscroll-y-contain md:h-auto md:overflow-visible flex flex-col"
       >
         <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-public-mobile-header md:pt-5 pb-mobile-nav md:pb-10">
+          <ToastBanner
+            message={pushFeedback}
+            onDismiss={() => setPushFeedback(null)}
+          />
           <AnimatePresence
             mode="wait"
             initial={false}

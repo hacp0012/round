@@ -27,6 +27,7 @@ interface DropdownProps<T extends string = string> {
   fullWidth?: boolean;
   triggerClassName?: string;
   menuClassName?: string;
+  trailingIcon?: React.ReactNode;
   renderValue?: (selected: DropdownOption<T> | undefined) => React.ReactNode;
 }
 
@@ -45,6 +46,7 @@ export function Dropdown<T extends string = string>({
   fullWidth = false,
   triggerClassName = '',
   menuClassName = '',
+  trailingIcon,
   renderValue,
 }: DropdownProps<T>) {
   const [open, setOpen] = useState(false);
@@ -74,6 +76,12 @@ export function Dropdown<T extends string = string>({
       return hay.includes(q);
     });
   }, [options, query]);
+
+  useEffect(() => {
+    if (disabled && open) {
+      setOpen(false);
+    }
+  }, [disabled, open]);
 
   useEffect(() => {
     if (open) {
@@ -165,11 +173,15 @@ export function Dropdown<T extends string = string>({
                 </span>
               )}
         </span>
-        <ChevronDown
-          className={`w-3.5 h-3.5 text-[#202020]/55 dark:text-[#f5f5f7]/55 shrink-0 transition-transform duration-200 ${
-            open ? 'rotate-180' : ''
-          }`}
-        />
+        {trailingIcon !== undefined ? (
+          trailingIcon
+        ) : (
+          <ChevronDown
+            className={`w-3.5 h-3.5 text-[#202020]/55 dark:text-[#f5f5f7]/55 shrink-0 transition-transform duration-200 ${
+              open ? 'rotate-180' : ''
+            }`}
+          />
+        )}
       </button>
 
       <AnimatePresence>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { KeyRound } from 'lucide-react';
+import { KeyRound, Mail } from 'lucide-react';
 import { User, UserRole } from '../types/round';
 import { Avatar } from './Avatar';
 import { Dropdown, DropdownOption } from './Dropdown';
@@ -17,6 +17,7 @@ interface AdminUserRowProps {
   onRoleChange: (role: UserRole) => void;
   onToggleStatus: () => void;
   onResetPassword?: () => void;
+  onEditEmail?: () => void;
 }
 
 export const AdminUserRow: React.FC<AdminUserRowProps> = ({
@@ -26,6 +27,7 @@ export const AdminUserRow: React.FC<AdminUserRowProps> = ({
   onRoleChange,
   onToggleStatus,
   onResetPassword,
+  onEditEmail,
 }) => {
   return (
     <div className="py-3 sm:py-4 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
@@ -60,6 +62,18 @@ export const AdminUserRow: React.FC<AdminUserRowProps> = ({
           size="sm"
           align="right"
         />
+
+        {onEditEmail && (
+          <button
+            type="button"
+            onClick={onEditEmail}
+            title="Définir ou modifier l’adresse e-mail"
+            className="h-9 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 bg-[#f2f3f5] hover:bg-[#e7e9ed] dark:bg-[#252529] dark:hover:bg-[#313137] text-[#202020] dark:text-[#f5f5f7] transition-colors"
+          >
+            <Mail className="w-3.5 h-3.5" />
+            <span>E-mail</span>
+          </button>
+        )}
 
         {!isSelf && onResetPassword && (
           <button

@@ -654,14 +654,18 @@ export const CreateSheetModal: React.FC<CreateSheetModalProps> = ({
         imageFileId = up.data.fileId;
       }
 
+      const effectiveAmountType: AmountType =
+        visibility === 'public' ? 'flexible' : amountType;
+
       await onSubmit({
         title,
         description,
         visibility,
         groupId,
         currency,
-        amountType,
-        fixedAmount: amountType === 'fixed' ? Number(fixedAmount) : null,
+        amountType: effectiveAmountType,
+        fixedAmount:
+          effectiveAmountType === 'fixed' ? Number(fixedAmount) : null,
         targetAmount: Number(targetAmount) > 0 ? Number(targetAmount) : null,
         isMandatory: visibility === 'private' ? isMandatory : false,
         expiresDays: Number(expiresDays) || 0,
@@ -749,7 +753,10 @@ export const CreateSheetModal: React.FC<CreateSheetModalProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setVisibility('public')}
+            onClick={() => {
+              setVisibility('public');
+              setAmountType('flexible');
+            }}
             className={`h-10 rounded-full text-xs font-semibold transition-colors ${
               visibility === 'public'
                 ? 'bg-[#202020] text-white dark:bg-[#c9f158] dark:text-[#141416]'
@@ -810,7 +817,9 @@ export const CreateSheetModal: React.FC<CreateSheetModalProps> = ({
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div
+          className={`grid gap-3 ${visibility === 'private' ? 'grid-cols-2' : 'grid-cols-1'}`}
+        >
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-[#202020]/70 dark:text-[#f5f5f7]/70 block">
               Devise
@@ -825,24 +834,26 @@ export const CreateSheetModal: React.FC<CreateSheetModalProps> = ({
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-[#202020]/70 dark:text-[#f5f5f7]/70 block">
-              Type de montant
-            </label>
-            <Dropdown
-              fullWidth
-              align="right"
-              tone="canvas"
-              value={amountType}
-              options={amountTypeOptions}
-              onChange={setAmountType}
-              ariaLabel="Choisir le type de montant"
-            />
-          </div>
+          {visibility === 'private' && (
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-[#202020]/70 dark:text-[#f5f5f7]/70 block">
+                Type de montant
+              </label>
+              <Dropdown
+                fullWidth
+                align="right"
+                tone="canvas"
+                value={amountType}
+                options={amountTypeOptions}
+                onChange={setAmountType}
+                ariaLabel="Choisir le type de montant"
+              />
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          {amountType === 'fixed' && (
+          {visibility === 'private' && amountType === 'fixed' && (
             <div className="rounded-[18px] bg-[#f2f3f5] dark:bg-[#252529] px-4 py-3">
               <label className="text-[11px] text-[#202020]/50 dark:text-[#f5f5f7]/55 block">
                 Montant fixe ({currency})
@@ -896,8 +907,12 @@ export const CreateSheetModal: React.FC<CreateSheetModalProps> = ({
           />
         ) : (
           <p className="text-xs text-[#202020]/60 dark:text-[#f5f5f7]/65 bg-[#f2f3f5] dark:bg-[#252529] rounded-[18px] px-4 py-3">
-            Les fiches publiques sont toujours facultatives et passent en file
-            de modération Administrateur avant publication.
+            Les fiches publiques (collecte de fonds) sont toujours à{' '}
+            <strong className="text-[#202020] dark:text-[#f5f5f7]">
+              montant libre
+            </strong>{' '}
+            et facultatives, puis passent en file de modération Super Admin avant
+            publication.
           </p>
         )}
 

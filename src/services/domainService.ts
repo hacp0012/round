@@ -109,7 +109,11 @@ function mapSheetDoc(
       : 'draft';
   const currency: Currency = raw.currency === 'CDF' ? 'CDF' : 'USD';
   const amountType: AmountType =
-    raw.amount_type === 'flexible' ? 'flexible' : 'fixed';
+    visibility === 'public'
+      ? 'flexible'
+      : raw.amount_type === 'flexible'
+        ? 'flexible'
+        : 'fixed';
   const fixedAmt = Number(raw.fixed_amount ?? 0);
   const targetAmt = Number(raw.target_amount ?? 0);
   const imageFileId = raw.image_file_id ? String(raw.image_file_id) : undefined;
@@ -907,6 +911,7 @@ export function subscribeUserEvents(
   channel.onBroadcast('sheet_moderation', trigger);
   channel.onBroadcast('withdrawal_update', trigger);
   paymentsChannel.onBroadcast('payment_confirmed', trigger);
+  paymentsChannel.onBroadcast('sheet_published', trigger);
 
   void channel.subscribe().catch(() => undefined);
   void paymentsChannel.subscribe().catch(() => undefined);
