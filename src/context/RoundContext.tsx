@@ -1686,7 +1686,7 @@ export const RoundProvider: React.FC<{ children: React.ReactNode }> = ({
 
       const callbackUrl =
         typeof window !== 'undefined'
-          ? `${window.location.origin}/payment/callback`
+          ? `${window.location.origin}${window.location.pathname}#/payment/callback`
           : undefined;
 
       const res = await initiateMobileMoneyPaymentInZenbase({
@@ -1756,7 +1756,7 @@ export const RoundProvider: React.FC<{ children: React.ReactNode }> = ({
 
       const callbackUrl =
         typeof window !== 'undefined'
-          ? `${window.location.origin}/payment/callback`
+          ? `${window.location.origin}${window.location.pathname}#/payment/callback`
           : undefined;
 
       const res = await initiateCardPaymentInZenbase({

@@ -63,9 +63,31 @@ function RoundRoutes() {
     );
   }
 
+  const hasPaymentCallbackInSearch =
+    typeof window !== "undefined" &&
+    /(?:^|[?&])(transactionRefId|transactionReference|tx_ref)=/i.test(
+      window.location.search
+    );
+
   return (
     <Routes>
-      <Route path="/" element={<Navigate to={!currentUser ? "/public" : isSuperAdmin ? "/admin" : "/member"} replace />} />
+      <Route
+        path="/"
+        element={
+          <Navigate
+            to={
+              hasPaymentCallbackInSearch
+                ? "/payment/callback"
+                : !currentUser
+                  ? "/public"
+                  : isSuperAdmin
+                    ? "/admin"
+                    : "/member"
+            }
+            replace
+          />
+        }
+      />
 
       {/* 1. ESPACE PUBLIC — src/pages/public/* */}
       <Route

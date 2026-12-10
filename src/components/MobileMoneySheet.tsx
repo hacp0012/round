@@ -308,23 +308,12 @@ export const MobileMoneySheet: React.FC<MobileMoneySheetProps> = ({
       }
     >
       <div className="rounded-[18px] bg-[#f2f3f5] dark:bg-[#252529] p-3.5 mb-4">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-medium text-[#202020]/55 dark:text-[#f5f5f7]/60">
-            {activeSheet.visibility === 'public'
-              ? 'Cagnotte publique'
-              : 'Cotisation de groupe'}{' '}
-            · {activeSheet.currency}
-          </p>
-          <StatusBadge
-            label={
-              gatewayConfig.gatewayMode === 'live'
-                ? 'MaishaPay Live'
-                : 'MaishaPay Sandbox'
-            }
-            tone={gatewayConfig.configured ? 'lime' : 'warning'}
-            size="sm"
-          />
-        </div>
+        <p className="text-xs font-medium text-[#202020]/55 dark:text-[#f5f5f7]/60">
+          {activeSheet.visibility === 'public'
+            ? 'Cagnotte publique'
+            : 'Cotisation de groupe'}{' '}
+          · {activeSheet.currency}
+        </p>
         <p className="text-[15px] font-bold text-[#202020] dark:text-[#f5f5f7] mt-1 leading-snug">
           {activeSheet.title}
         </p>

@@ -42,7 +42,7 @@ export const GroupMembersPanel: React.FC<GroupMembersPanelProps> = ({
   const [linkBusy, setLinkBusy] = useState(false);
 
   const shareUrl = group.inviteCode
-    ? `${typeof window !== 'undefined' ? window.location.origin : ''}/join/${group.inviteCode}`
+    ? `${typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : ''}#/join/${group.inviteCode}`
     : '';
 
   const handleCopy = async () => {

@@ -332,6 +332,15 @@ export async function disablePushNotifications(): Promise<ServiceResult> {
   return { ok: true };
 }
 
+function normalizeHashRoute(raw?: string | null): string {
+  let clean = String(raw || '').trim();
+  if (!clean || clean === './' || clean === '/') return '/public';
+  if (clean.startsWith('#')) clean = clean.slice(1);
+  if (clean.startsWith('./')) clean = clean.slice(1);
+  if (!clean.startsWith('/')) clean = `/${clean}`;
+  return clean;
+}
+
 /**
  * Démarre l'écoute live WebSocket/SSE + rejeu Store & Forward quand l'onglet est ouvert.
  */
@@ -343,11 +352,25 @@ export async function startPushMessageListener(
     return () => undefined;
   }
   zb.push.setCurrentToken(token);
+
+  let swNavHandler: ((ev: MessageEvent) => void) | null = null;
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    swNavHandler = (ev: MessageEvent) => {
+      if (ev.data?.type === 'ZENBASE_PUSH_NAVIGATE' && ev.data?.path) {
+        const nextHash = `#${normalizeHashRoute(ev.data.path)}`;
+        if (window.location.hash !== nextHash) {
+          window.location.hash = nextHash;
+        }
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', swNavHandler);
+  }
+
   try {
-    return await zb.push.onMessage(
+    const unsub = await zb.push.onMessage(
       (message) => {
         onPush(message);
-        // Afficher une notification système si livré via WS/SSE (sans doublon Service Worker)
+        // Afficher une notification système si livré via WS/SSE (avec clic compatible HashRouter)
         if (
           typeof window !== 'undefined' &&
           'Notification' in window &&
@@ -355,11 +378,22 @@ export async function startPushMessageListener(
           message.notification?.title
         ) {
           try {
-            new Notification(message.notification.title, {
+            const clickTarget = normalizeHashRoute(
+              message.notification.click_action ||
+                (typeof message.data?.click_action === 'string'
+                  ? message.data.click_action
+                  : '/public')
+            );
+            const n = new Notification(message.notification.title, {
               body: message.notification.body || '',
               icon: message.notification.icon || './pwa-192x192.png',
               tag: message.id || undefined,
             });
+            n.onclick = () => {
+              window.focus();
+              window.location.hash = `#${clickTarget}`;
+              n.close();
+            };
           } catch {
             // Certains navigateurs mobiles imposent ServiceWorkerRegistration.showNotification
           }
@@ -371,7 +405,17 @@ export async function startPushMessageListener(
         replayPending: true,
       }
     );
+
+    return () => {
+      unsub();
+      if (swNavHandler && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', swNavHandler);
+      }
+    };
   } catch {
+    if (swNavHandler && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.removeEventListener('message', swNavHandler);
+    }
     return () => undefined;
   }
 }

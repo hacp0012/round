@@ -20,14 +20,22 @@ export const PaymentCallbackPage: React.FC = () => {
     noIndex: true,
   });
 
+  // Lecture tolérante : supporte à la fois les paramètres après `#` (HashRouter)
+  // ET avant `#` (`window.location.search`, si MaishaPay reconstruit l'URL côté serveur).
+  const windowParams =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search)
+      : new URLSearchParams();
+  const readParam = (key: string): string =>
+    searchParams.get(key) || windowParams.get(key) || '';
+
   const txRef =
-    searchParams.get('transactionRefId') ||
-    searchParams.get('transactionReference') ||
-    searchParams.get('tx_ref') ||
-    '';
-  const statusParam = searchParams.get('status') || '';
-  const operatorRefId = searchParams.get('operatorRefId') || '';
-  const descriptionParam = searchParams.get('description') || '';
+    readParam('transactionRefId') ||
+    readParam('transactionReference') ||
+    readParam('tx_ref');
+  const statusParam = readParam('status');
+  const operatorRefId = readParam('operatorRefId');
+  const descriptionParam = readParam('description');
 
   const [loading, setLoading] = useState(true);
   const [outcome, setOutcome] = useState<'pending' | 'completed' | 'failed'>(
@@ -173,7 +181,16 @@ export const PaymentCallbackPage: React.FC = () => {
             variant="primary"
             size="lg"
             fullWidth
-            onClick={() => navigate(currentUser ? '/member' : '/public')}
+            onClick={() => {
+              if (typeof window !== 'undefined' && window.location.search) {
+                window.history.replaceState(
+                  null,
+                  '',
+                  `${window.location.pathname}${window.location.hash}`
+                );
+              }
+              navigate(currentUser ? '/member' : '/public', { replace: true });
+            }}
           >
             {currentUser ? 'Retour à mon Espace Membre' : 'Retour aux cagnottes'}
           </ActionButton>

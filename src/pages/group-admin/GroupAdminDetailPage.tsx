@@ -496,7 +496,7 @@ export const GroupAdminDetailPage: React.FC = () => {
               }
               code = res.data.inviteCode;
             }
-            const url = `${window.location.origin}/join/${code}`;
+            const url = `${window.location.origin}${window.location.pathname}#/join/${code}`;
             try {
               await navigator.clipboard.writeText(url);
               showToast('Lien d’invitation copié !');
